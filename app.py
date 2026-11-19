@@ -1,42 +1,170 @@
 
 import cv2
+import time
+
+from ai.face_detection import FaceDetector
+from ai.pose_detection import PoseDetector
+from ai.hand_detection import HandDetector
+
+from ai.visualization import draw_landmarks
 
 
-def start_webcam():
+def start_interview_analysis():
 
-    # Open the default webcam
     camera = cv2.VideoCapture(0)
 
-    # Check whether webcam is accessible
     if not camera.isOpened():
-        print("Error: Could not access webcam")
+        print("Error: Webcam unavailable")
         return
 
-    print("Webcam started successfully!")
-    print("Press Q to close the webcam")
+    face_detector = None
+    pose_detector = None
+    hand_detector = None
 
-    while True:
+    try:
 
-        # Capture a frame
-        success, frame = camera.read()
+        face_detector = FaceDetector(
+            "ai/models/face_landmarker.task"
+        )
 
-        if not success:
-            print("Error: Unable to capture frame")
-            break
+        pose_detector = PoseDetector(
+            "ai/models/pose_landmarker.task"
+        )
 
-        # Display the captured frame
-        cv2.imshow("InterviewSense - Live Webcam", frame)
+        hand_detector = HandDetector(
+            "ai/models/hand_landmarker.task"
+        )
 
-        # Exit when Q is pressed
-        if cv2.waitKey(1) & 0xFF == ord('q'):
-            break
+        start_time = time.monotonic()
+        previous_timestamp = -1
 
-    # Release webcam resources
-    camera.release()
+        print("InterviewSense AI started!")
+        print("Press Q to exit")
 
-    # Close all OpenCV windows
-    cv2.destroyAllWindows()
+        while True:
+
+            success, frame = camera.read()
+
+            if not success:
+                print("Unable to capture webcam frame")
+                break
+
+            # OpenCV uses BGR, MediaPipe expects RGB
+            rgb_frame = cv2.cvtColor(
+                frame,
+                cv2.COLOR_BGR2RGB
+            )
+
+            timestamp_ms = int(
+                (time.monotonic() - start_time) * 1000
+            )
+
+            timestamp_ms = max(
+                timestamp_ms,
+                previous_timestamp + 1
+            )
+
+            previous_timestamp = timestamp_ms
+
+            # AI face detection
+            face_result = face_detector.detect(
+                rgb_frame,
+                timestamp_ms
+            )
+
+            # AI pose detection
+            pose_result = pose_detector.detect(
+                rgb_frame,
+                timestamp_ms
+            )
+
+            # AI hand detection
+            hand_result = hand_detector.detect(
+                rgb_frame,
+                timestamp_ms
+            )
+
+            # Draw detected landmarks
+            frame = draw_landmarks(
+                frame,
+                face_result,
+                pose_result,
+                hand_result
+            )
+
+            # Display detection status
+            face_status = (
+                "Detected" if face_result.face_landmarks
+                else "Not detected"
+            )
+
+            pose_status = (
+                "Detected" if pose_result.pose_landmarks
+                else "Not detected"
+            )
+
+            hand_status = (
+                "Detected" if hand_result.hand_landmarks
+                else "Not detected"
+            )
+
+            cv2.putText(
+                frame,
+                f"Face: {face_status}",
+                (20, 30),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.6,
+                (0, 255, 0),
+                2
+            )
+
+            cv2.putText(
+                frame,
+                f"Pose: {pose_status}",
+                (20, 60),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.6,
+                (255, 0, 0),
+                2
+            )
+
+            cv2.putText(
+                frame,
+                f"Hands: {hand_status}",
+                (20, 90),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.6,
+                (0, 255, 255),
+                2
+            )
+
+            cv2.imshow(
+                "InterviewSense - AI Analysis",
+                frame
+            )
+
+            if cv2.waitKey(1) & 0xFF == ord('q'):
+                break
+
+    except Exception as error:
+
+        print("Analysis error:", error)
+
+    finally:
+
+        camera.release()
+
+        if face_detector:
+            face_detector.close()
+
+        if pose_detector:
+            pose_detector.close()
+
+        if hand_detector:
+            hand_detector.close()
+
+        cv2.destroyAllWindows()
 
 
 if __name__ == "__main__":
-    start_webcam()
+    start_interview_analysis()
