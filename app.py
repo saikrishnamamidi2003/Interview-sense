@@ -5,6 +5,7 @@ import time
 from ai.face_detection import FaceDetector
 from ai.pose_detection import PoseDetector
 from ai.hand_detection import HandDetector
+from ai.feature_extraction import FeatureExtractor
 
 from ai.visualization import draw_landmarks
 
@@ -23,6 +24,7 @@ def start_interview_analysis():
 
     try:
 
+        # Initialize AI detectors
         face_detector = FaceDetector(
             "ai/models/face_landmarker.task"
         )
@@ -34,6 +36,10 @@ def start_interview_analysis():
         hand_detector = HandDetector(
             "ai/models/hand_landmarker.task"
         )
+
+        # Initialize feature extractor
+        feature_extractor = FeatureExtractor()
+        frame_count = 0
 
         start_time = time.monotonic()
         previous_timestamp = -1
@@ -83,6 +89,26 @@ def start_interview_analysis():
                 rgb_frame,
                 timestamp_ms
             )
+
+            # Extract numerical features
+            features = feature_extractor.extract(
+                face_result,
+                pose_result,
+                hand_result,
+                timestamp_ms
+            )
+
+            frame_count += 1
+
+            # Print features every 30 frames
+            if frame_count % 30 == 0:
+
+                print("\n========== INTERVIEW FEATURES ==========")
+
+                for feature_name, feature_value in features.items():
+                    print(f"{feature_name}: {feature_value}")
+
+                print("========================================")
 
             # Draw detected landmarks
             frame = draw_landmarks(
