@@ -6,7 +6,7 @@ from ai.face_detection import FaceDetector
 from ai.pose_detection import PoseDetector
 from ai.hand_detection import HandDetector
 from ai.feature_extraction import FeatureExtractor
-
+from dataset.data_collector import DataCollector
 from ai.visualization import draw_landmarks
 
 
@@ -16,6 +16,7 @@ def start_interview_analysis():
 
     if not camera.isOpened():
         print("Error: Webcam unavailable")
+        camera.release()
         return
 
     face_detector = None
@@ -39,13 +40,28 @@ def start_interview_analysis():
 
         # Initialize feature extractor
         feature_extractor = FeatureExtractor()
+
+        # Initialize dataset collector
+        participant_id = input(
+            "Enter participant ID: "
+        ).strip()
+
+        if not participant_id:
+            raise ValueError("Participant ID is required")
+
+        data_collector = DataCollector(participant_id)
+
         frame_count = 0
 
         start_time = time.monotonic()
         previous_timestamp = -1
 
         print("InterviewSense AI started!")
-        print("Press Q to exit")
+        print("Press 1: Upright posture")
+        print("Press 2: Sideways leaning")
+        print("Press 3: Slouched posture")
+        print("Press S: Stop recording")
+        print("Press Q: Exit")
 
         while True:
 
@@ -55,12 +71,13 @@ def start_interview_analysis():
                 print("Unable to capture webcam frame")
                 break
 
-            # OpenCV uses BGR, MediaPipe expects RGB
+            # Convert BGR to RGB
             rgb_frame = cv2.cvtColor(
                 frame,
                 cv2.COLOR_BGR2RGB
             )
 
+            # Generate timestamp
             timestamp_ms = int(
                 (time.monotonic() - start_time) * 1000
             )
@@ -98,6 +115,9 @@ def start_interview_analysis():
                 timestamp_ms
             )
 
+            # Collect training data
+            data_collector.collect(features)
+
             frame_count += 1
 
             # Print features every 30 frames
@@ -118,7 +138,7 @@ def start_interview_analysis():
                 hand_result
             )
 
-            # Display detection status
+            # Detection status
             face_status = (
                 "Detected" if face_result.face_landmarks
                 else "Not detected"
@@ -134,10 +154,13 @@ def start_interview_analysis():
                 else "Not detected"
             )
 
+            # Display detection status at bottom
+            height = frame.shape[0]
+
             cv2.putText(
                 frame,
                 f"Face: {face_status}",
-                (20, 30),
+                (20, height - 70),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.6,
                 (0, 255, 0),
@@ -147,7 +170,7 @@ def start_interview_analysis():
             cv2.putText(
                 frame,
                 f"Pose: {pose_status}",
-                (20, 60),
+                (20, height - 45),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.6,
                 (255, 0, 0),
@@ -157,19 +180,28 @@ def start_interview_analysis():
             cv2.putText(
                 frame,
                 f"Hands: {hand_status}",
-                (20, 90),
+                (20, height - 20),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.6,
                 (0, 255, 255),
                 2
             )
 
+            # Display dataset collection status
+            data_collector.draw_status(frame)
+
+            # Display webcam
             cv2.imshow(
                 "InterviewSense - AI Analysis",
                 frame
             )
 
-            if cv2.waitKey(1) & 0xFF == ord('q'):
+            # Handle keyboard controls
+            key = cv2.waitKey(1) & 0xFF
+
+            data_collector.handle_key(key)
+
+            if key in (ord("q"), ord("Q")):
                 break
 
     except Exception as error:
